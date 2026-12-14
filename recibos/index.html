@@ -181,6 +181,22 @@ function renderPix(total){
  if(typeof QRCode!=='undefined'){new QRCode($('pixQr'),{text:payload,width:132,height:132,correctLevel:QRCode.CorrectLevel.M})}
  else{$('pixQr').textContent='QR indisponível sem internet'}
 }
+const DRAFT_KEY='rovani_receipt_form_draft_v1';
+const draftIds=[...ids,'pixKey','paymentStatus','receivedDate','receivedAmount'];
+function saveDraft(){
+ try{
+  const fields={};draftIds.forEach(id=>{if($(id))fields[id]=$(id).value});
+  localStorage.setItem(DRAFT_KEY,JSON.stringify({fields,items:itemData(),savedAt:Date.now()}));
+ }catch(e){console.warn('Rascunho não pôde ser salvo neste navegador:',e)}
+}
+function restoreDraft(){
+ try{
+  const raw=localStorage.getItem(DRAFT_KEY);if(!raw)return false;
+  const draft=JSON.parse(raw);if(draft.fields)Object.entries(draft.fields).forEach(([id,value])=>{if($(id)&&id!=='proofFile')$(id).value=value});
+  if(Array.isArray(draft.items)&&draft.items.length){$('items').innerHTML='';draft.items.forEach(it=>addItem(it.desc||'',it.qty??1,String(it.price??'').replace('.',',')))}
+  return true;
+ }catch(e){console.warn('Rascunho salvo não pôde ser recuperado:',e);return false}
+}
 function update(){
  ids.forEach(id=>{const target=$('v'+id[0].toUpperCase()+id.slice(1));if(target)target.textContent=$(id).value||'—'});
  $('vPName').textContent=$('pName').value;$('vPAddress').textContent=$('pAddress').value;$('vPCity').textContent=$('pCity').value;$('vPCountry').textContent=$('pCountry').value;$('vPPhone').textContent=$('pPhone').value;$('vPEmail').textContent=$('pEmail').value;$('vPDoc').textContent=$('pDoc').value;
@@ -189,6 +205,7 @@ function update(){
  let total=0;$('vItems').innerHTML='';
  itemData().forEach((it,i)=>{const val=it.qty*it.price;total+=val;document.querySelectorAll('.item')[i].querySelector('.amount').textContent=brl(val);const tr=document.createElement('tr');const td1=document.createElement('td');td1.textContent=it.desc||'—';const td2=document.createElement('td');td2.textContent=it.qty;const td3=document.createElement('td');td3.textContent=brl(it.price);const td4=document.createElement('td');td4.textContent=brl(val);[td1,td2,td3,td4].forEach(td=>tr.appendChild(td));$('vItems').appendChild(tr)});
  $('subtotalForm').textContent=brl(total);$('totalForm').textContent=brl(total);$('vSubtotal').textContent=brl(total);$('vTotal').textContent=brl(total);$('vSignature').textContent=$('pName').value;renderPix(total);
+ saveDraft();
 }
 
 
@@ -317,7 +334,8 @@ $('savePaymentBtn').addEventListener('click',async()=>{
 $('resetPaymentBtn').addEventListener('click',()=>{
  $('paymentStatus').value='pending';$('receivedDate').value='';$('receivedAmount').value='';$('proofFile').value='';selectedProof=null;$('proofName').textContent='Nenhum comprovante selecionado.';applyPaymentToReceipt(null);
 });
-$('number').addEventListener('change',()=>{applyPaymentToReceipt(null);refreshPaymentHistory()});\n$('cDoc').addEventListener('input',()=>updateAutoReceiptNumber());
+$('number').addEventListener('change',()=>{applyPaymentToReceipt(null);refreshPaymentHistory()});
+$('cDoc').addEventListener('input',()=>updateAutoReceiptNumber());
 // Alterar os campos não confirma o pagamento no recibo; somente salvar o registro aplica o status.
 $('paymentStatus').addEventListener('change',()=>{});
 
@@ -364,6 +382,6 @@ ids.forEach(id=>$(id).addEventListener('input',update));
 $('addBtn').addEventListener('click',()=>addItem());
 $('clearBtn').addEventListener('click',()=>{if(!confirm('Limpar os dados do cliente, recibo e itens? Os dados do prestador serão mantidos.'))return;['cName','cAddress','cCity','cPhone','cDoc','cEmail','notes'].forEach(id=>$(id).value='');$('number').value='RECIBO 1';$('paidDate').value='';$('cnpjStatus').textContent='Informe o CNPJ e consulte os dados cadastrais.';$('cnpjStatus').style.color='';$('items').innerHTML='';addItem();update()});
 const today=new Date();const localDate=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);$('issueDate').value=localDate;$('paidDate').value='';$('receivedDate').value='';
-addItem('Licença de uso de aplicativo de controle de encomendas',1,'150,00');update();applyPaymentToReceipt(null);loadPaymentHistory();updateAutoReceiptNumber();
+const restored=restoreDraft();if(!restored)addItem('Licença de uso de aplicativo de controle de encomendas',1,'150,00');update();applyPaymentToReceipt(null);loadPaymentHistory();updateAutoReceiptNumber();
 </script>
 </body></html>
