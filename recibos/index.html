@@ -225,7 +225,7 @@ function receiptStore(mode,action,value){
   tx.oncomplete=()=>db.close();tx.onerror=()=>reject(tx.error);
  }));
 }
-function normalizedClientDocument(){return $('cDoc').value.replace(/\\D/g,'')}
+function normalizedClientDocument(){return $('cDoc').value.replace(/[^0-9]/g,'')}
 let receiptNumberLookup=0;
 async function updateAutoReceiptNumber(){
  const token=++receiptNumberLookup,doc=normalizedClientDocument();
