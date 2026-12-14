@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gerador de Recibos</title>
+<style>
+:root{--ink:#18212f;--muted:#64748b;--line:#dce3eb;--paper:#fff;--bg:#f3f6fa;--accent:#17212f;--soft:#eef2f6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+header{background:#fff;border-bottom:1px solid var(--line);padding:20px 24px}
+header .wrap{max-width:1180px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:16px}
+h1{font-size:22px;margin:0}header p{margin:3px 0 0;color:var(--muted);font-size:13px}
+main{max-width:1180px;margin:24px auto;padding:0 18px;display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,.85fr);gap:20px}
+.panel,.preview{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:0 3px 12px #1b2b3a08}
+h2{font-size:16px;margin:0 0 15px}.section{padding-bottom:18px;margin-bottom:18px;border-bottom:1px solid var(--line)}.section:last-child{border:0;margin:0;padding:0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field{display:flex;flex-direction:column;gap:5px}.field.full{grid-column:1/-1}label{font-size:12px;font-weight:700;color:#475569}
+input,textarea,select{width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:10px 11px;font:inherit;color:var(--ink);background:#fff;min-width:0}
+textarea{resize:vertical;min-height:58px}input:focus,textarea:focus,select:focus{outline:2px solid #94a3b8;outline-offset:1px}
+button{border:0;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer;font:inherit}
+.primary{background:var(--accent);color:white}.secondary{background:var(--soft);color:var(--ink)}.danger{background:#fff0f0;color:#b42318;padding:7px 10px}
+.actions{display:flex;gap:9px;flex-wrap:wrap}.top-actions{display:flex;gap:8px;flex-wrap:wrap}
+.item{display:grid;grid-template-columns:minmax(0,2fr) 85px 120px 110px 38px;gap:8px;align-items:end;margin-bottom:10px}
+.item label{display:block;margin-bottom:5px}.item input{padding:9px}.item .amount{font-weight:700;padding:10px 4px}
+.totalbox{margin-left:auto;max-width:280px;display:grid;grid-template-columns:1fr auto;gap:8px;padding-top:10px}.totalbox strong{font-size:18px}
+.preview{position:sticky;top:18px;align-self:start;padding:28px;min-height:680px}
+.receipt-head{display:flex;justify-content:space-between;gap:14px;border-bottom:2px solid #d7dce2;padding-bottom:18px}
+.receipt-head h2{font-size:30px;letter-spacing:.02em;margin:0}
+.provider{font-size:12px;line-height:1.55;color:#475569}.provider b{font-size:14px;color:#111827}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:18px 0}.meta h3{font-size:11px;margin:0 0 6px;color:#475569}.meta p{font-size:12px;margin:2px 0;white-space:pre-line}
+.meta-right{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:12px;align-content:start}.meta-right b{color:#475569}
+table{width:100%;border-collapse:collapse;font-size:12px;margin:10px 0}th{background:#171b20;color:#fff;text-align:left;padding:9px 8px}td{padding:10px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top}.descsmall{display:block;color:#64748b;font-size:11px;margin-top:3px}
+.sum{width:55%;margin-left:auto;font-size:12px}.sum div{display:flex;justify-content:space-between;padding:6px 8px}.sum .grand{background:#171b20;color:#fff;font-weight:800;font-size:14px}
+.payment{margin-top:22px;font-size:12px}.payment b{display:block;margin-bottom:4px}
+.signature{margin:55px 0 22px auto;width:190px;text-align:center;font-size:11px;color:#475569}.signature .line{border-top:1px solid #475569;padding-top:6px}
+.terms{margin-top:55px;font-size:11px;color:#475569}.terms b{display:block;color:#111827}
+.thanks{font-size:11px;color:#64748b;margin-top:16px}
+.pix-area{margin-top:22px;padding:14px;border:1px solid #d8dee7;border-radius:8px;display:flex;gap:16px;align-items:center;break-inside:avoid}
+#pixQr{width:132px;min-width:132px;height:132px;display:flex;align-items:center;justify-content:center}
+#pixQr img,#pixQr canvas{max-width:132px!important;max-height:132px!important}
+.pix-info{font-size:11px;overflow-wrap:anywhere}.pix-info b{display:block;font-size:13px;margin-bottom:5px}.pix-info p{margin:4px 0}
+.pix-info a{color:#155eef;text-decoration:underline;overflow-wrap:anywhere}
+@media print{.pix-area{border:1px solid #aaa} .pix-info a{color:#111}}
+
+
+.hint{font-size:12px;color:var(--muted);margin:7px 0 0}
+.payment-tools{border:1px solid var(--line);border-radius:10px;padding:14px;background:#fafbfd;margin-top:12px}
+.payment-tools h3{font-size:14px;margin:0 0 10px}
+.history-list{display:grid;gap:8px;margin-top:10px}
+.history-entry{border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px;background:#fff}
+.history-entry .entry-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:7px}
+.history-entry button{padding:6px 9px;font-size:12px}
+.status-pill{display:inline-block;padding:3px 8px;border-radius:20px;font-weight:700;background:#fff3cd;color:#795600}
+.status-pill.confirmed{background:#dcfce7;color:#166534}
+.receipt-status{margin:12px 0;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px}
+.receipt-status.confirmed{border-color:#86c99b;background:#f0fff4}
+.receipt-status.pending{border-color:#e5c46b;background:#fffaf0}
+.receipt-status strong{display:block;font-size:13px;margin-bottom:3px}
+
+@media(max-width:900px){main{grid-template-columns:1fr}.preview{position:static;min-height:0}}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.field.full{grid-column:auto}.item{grid-template-columns:1fr 1fr}.item .desc{grid-column:1/-1}.item .amount{padding:8px}.meta{grid-template-columns:1fr}.preview{padding:18px}.receipt-head h2{font-size:24px}}
+@media print{
+ @page{size:A4;margin:9mm}body{background:#fff}.no-print,header,main>.panel{display:none!important}main{display:block;margin:0;padding:0;max-width:none}.preview{border:0;box-shadow:none;border-radius:0;padding:0;position:static;min-height:0;width:100%;font-size:10px}
+.receipt-head{padding-bottom:9px}.receipt-head h2{font-size:24px}
+.provider{font-size:10px;line-height:1.3}.provider b{font-size:11px}
+.meta{padding:9px 0;gap:12px}.meta h3{font-size:9px;margin-bottom:3px}.meta p,.meta-right{font-size:10px;margin:1px 0}
+table{font-size:10px;margin:5px 0}th{padding:6px}td{padding:6px}
+.sum{font-size:10px}.sum div{padding:4px 6px}.sum .grand{font-size:12px}
+.payment{margin-top:10px;font-size:10px}.receipt-status{margin:8px 0;padding:7px 9px;font-size:9px}.receipt-status strong{font-size:10px}.pix-area{margin-top:10px;padding:8px;gap:10px}
+#pixQr{width:105px;min-width:105px;height:105px}#pixQr img,#pixQr canvas{max-width:105px!important;max-height:105px!important}
+.pix-info{font-size:9px}.pix-info b{font-size:10px}.pix-info p{margin:2px 0}
+.signature{margin:20px 0 10px auto;width:170px;font-size:9px}.signature .line{padding-top:4px}
+.terms{margin-top:14px;font-size:9px}.thanks{font-size:9px;margin-top:8px}
+.receipt-head,.meta,table,.sum,.payment,.pix-area,.signature,.terms,.thanks{break-inside:avoid;page-break-inside:avoid}
+button{display:none}
+}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+<header><div class="wrap"><div><h1>Gerador de Recibos</h1><p>Preencha os dados, adicione serviços e gere o recibo em PDF.</p></div><div class="top-actions no-print"><button class="secondary" id="clearBtn">Limpar formulário</button><button class="primary" onclick="window.print()">Imprimir / Salvar PDF</button></div></div></header>
+<main>
+<section class="panel no-print">
+ <div class="section"><h2>1. Dados do prestador</h2><div class="grid">
+  <div class="field full"><label>Nome / Razão social</label><input id="pName" value=""></div>
+  <div class="field full"><label>Endereço</label><input id="pAddress" value=""></div>
+  <div class="field"><label>Cidade / UF / CEP</label><input id="pCity" value=""></div>
+  <div class="field"><label>País</label><input id="pCountry" value="Brasil"></div>
+  <div class="field"><label>Telefone</label><input id="pPhone" value=""></div>
+  <div class="field"><label>E-mail</label><input id="pEmail" value=""></div>
+  <div class="field full"><label>CPF / CNPJ</label><input id="pDoc" value=""></div>
+ </div></div>
+ <div class="section"><h2>2. Dados do cliente</h2><div class="grid">
+  <div class="field full"><label>Nome / Razão social</label><input id="cName" placeholder="Nome do cliente"></div>
+  <div class="field full"><label>Endereço</label><input id="cAddress" placeholder="Rua, número, bairro"></div>
+  <div class="field"><label>Cidade / UF</label><input id="cCity" placeholder="Cidade - UF"></div>
+  <div class="field"><label>País</label><input id="cCountry" value="Brasil"></div>
+  <div class="field"><label>Telefone</label><input id="cPhone" placeholder="(00) 00000-0000"></div>
+  <div class="field full"><label>CNPJ do cliente</label><div style="display:flex;gap:8px"><input id="cDoc" placeholder="00.000.000/0000-00" style="flex:1"><button class="secondary" id="lookupCnpj" type="button" style="white-space:nowrap">Consultar CNPJ</button></div><span id="cnpjStatus" class="hint" aria-live="polite">Informe o CNPJ e consulte os dados cadastrais.</span></div>
+  <div class="field"><label>E-mail do cliente</label><input id="cEmail" placeholder="E-mail da empresa"></div>
+ </div></div>
+ <div class="section"><h2>3. Dados do recibo</h2><div class="grid">
+  <div class="field"><label>Número do recibo</label><input id="number" value="RCP-0001"></div>
+  <div class="field"><label>Data de emissão</label><input id="issueDate" type="date"></div>
+  <div class="field"><label>Data do pagamento</label><input id="paidDate" type="date"></div>
+  <div class="field"><label>Forma de pagamento</label><select id="payment"><option>PIX</option><option>Dinheiro</option><option>Cartão de crédito</option><option>Cartão de débito</option><option>Transferência bancária</option><option>Boleto</option><option>Outro</option></select></div>
+ </div></div>
+ <div class="section"><h2>4. Produtos ou serviços</h2><div id="items"></div><button class="secondary" id="addBtn" type="button">+ Adicionar item</button>
+  <div class="totalbox"><span>Subtotal</span><b id="subtotalForm">R$ 0,00</b><strong>Total</strong><strong id="totalForm">R$ 0,00</strong></div>
+ </div>
+ <div class="section"><h2>5. Pagamento por PIX</h2><div class="grid">
+  <div class="field full"><label>Link de pagamento (opcional)</label><input id="payLink" type="url" placeholder="Cole aqui seu link de cobrança do Mercado Pago ou outro provedor"></div>
+  <div class="field full"><label>Chave PIX (telefone)</label><input id="pixKey" value=""></div>
+  <div class="field full"><label>Nome do recebedor para o QR Code</label><input id="pixName" value=""></div>
+  <div class="field full"><label>Cidade do recebedor</label><input id="pixCity" value=""></div>
+ </div><p class="hint">O QR Code PIX será montado com o valor total do recibo. O link externo só ficará clicável no PDF se você informar um link de cobrança válido.</p></div>
+ <div class="section"><h2>6. Controle manual de pagamento</h2>
+  <div class="grid">
+   <div class="field"><label>Status do pagamento</label><select id="paymentStatus"><option value="pending">Pendente</option><option value="confirmed">Confirmado manualmente</option></select></div>
+   <div class="field"><label>Data em que recebeu</label><input id="receivedDate" type="date"></div>
+   <div class="field"><label>Valor efetivamente recebido (R$)</label><input id="receivedAmount" inputmode="decimal" placeholder="0,00"></div>
+   <div class="field full"><label>Comprovante bancário (opcional)</label><input id="proofFile" type="file" accept="image/*,application/pdf"><span class="hint" id="proofName">Nenhum comprovante selecionado. O arquivo ficará armazenado somente neste navegador.</span></div>
+  </div>
+  <div class="actions" style="margin-top:10px"><button class="primary" id="savePaymentBtn" type="button">Salvar registro de pagamento</button><button class="secondary" id="resetPaymentBtn" type="button">Limpar campos</button></div>
+  <p class="hint">A confirmação é manual: confira o crédito na conta antes de selecionar “Confirmado manualmente”. Nenhuma API bancária é consultada.</p>
+  <div class="payment-tools"><h3>Histórico de pagamentos neste navegador</h3><div id="paymentHistory" class="history-list"><span class="hint">Carregando histórico...</span></div></div>
+ </div>
+ <div class="section"><h2>7. Observações e condições</h2><div class="field"><label>Observações (opcional)</label><textarea id="notes" placeholder="Informações adicionais sobre o pagamento ou serviço"></textarea></div><p class="hint">O recibo será atualizado automaticamente na pré-visualização ao lado.</p></div>
+ <div class="actions"><button class="primary" onclick="window.print()">Gerar PDF / Imprimir</button></div>
+</section>
+<section class="preview" id="receipt">
+ <div class="receipt-head"><div class="provider"><b id="vPName"></b><br><span id="vPAddress"></span><br><span id="vPCity"></span><br><span id="vPCountry"></span><br><span id="vPPhone"></span><br><span id="vPEmail"></span><br><span id="vPDoc"></span></div><h2>RECIBO</h2></div>
+ <div class="meta"><div><h3>CLIENTE</h3><p><b id="vCName">—</b></p><p id="vCAddress"></p><p id="vCCity"></p><p id="vCCountry"></p><p id="vCPhone"></p><p id="vCEmail"></p><p id="vCDoc"></p></div><div class="meta-right"><b>RECIBO Nº</b><span id="vNumber"></span><b>DATA</b><span id="vIssue"></span><b>PAGO EM</b><span id="vPaid"></span></div></div>
+ <table><thead><tr><th>Descrição</th><th>Quantidade</th><th>Preço</th><th>Valor</th></tr></thead><tbody id="vItems"></tbody></table>
+ <div class="sum"><div><span>Subtotal</span><span id="vSubtotal"></span></div><div class="grand"><span>Total</span><span id="vTotal"></span></div></div>
+ <div class="payment"><b>Forma de pagamento</b><span id="vPayment"></span><p id="vNotes" style="white-space:pre-line"></p></div>
+ <div id="vPaymentStatus" class="receipt-status pending"><strong>PAGAMENTO PENDENTE</strong><span>Nenhuma confirmação manual registrada.</span></div>
+ <div class="pix-area" id="pixArea"><div id="pixQr"></div><div class="pix-info"><b>PIX – Pague pelo QR Code ou pela chave</b><p>Chave PIX: <strong id="vPixKey">—</strong></p><p>Recebedor: <span id="vPixName">JOAO PAULO PEREIRA ROVANI</span></p><p>Valor: <strong id="vPixAmount">R$ 0,00</strong></p><p id="pixCopyLabel">PIX copia e cola: <span id="pixCopy">Gerando...</span></p><p id="payLinkWrap" style="display:none">Link para pagamento: <a id="vPayLink" href="#" target="_blank" rel="noopener">Clique aqui para pagar</a></p></div></div>
+ <div class="signature"><div style="height:35px"></div><div class="line" id="vSignature"></div></div>
+ <div class="terms"><b>Termos e condições</b>Guarde este recibo como comprovante de pagamento.<br>Os dados pessoais são tratados conforme a LGPD e as leis de privacidade aplicáveis.</div>
+ <div class="thanks">Obrigado pela preferência</div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const ids=['pName','pAddress','pCity','pCountry','pPhone','pEmail','pDoc','cName','cAddress','cCity','cCountry','cPhone','cDoc','cEmail','number','issueDate','paidDate','payment','notes','payLink','pixName','pixCity'];
+const brl=n=>Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const dateBR=s=>{if(!s)return '—';const [y,m,d]=s.split('-');return `${d}/${m}/${y}`};
+function addItem(desc='',qty=1,price=''){
+ const row=document.createElement('div');row.className='item';
+ row.innerHTML=`<div class="desc"><label>Descrição</label><input class="i-desc" placeholder="Descrição do produto ou serviço" value="${desc.replaceAll('"','&quot;')}"></div>
+ <div><label>Quantidade</label><input class="i-qty" type="number" min="0" step="0.01" value="${qty}"></div>
+ <div><label>Preço unitário (R$)</label><input class="i-price" inputmode="decimal" placeholder="0,00" value="${price}"></div>
+ <div><label>Valor</label><div class="amount">R$ 0,00</div></div><button class="danger remove" type="button" title="Remover item">×</button>`;
+ $('items').appendChild(row);row.querySelectorAll('input').forEach(el=>el.addEventListener('input',update));row.querySelector('.remove').addEventListener('click',()=>{row.remove();update()});update();
+}
+function num(v){return Number(String(v).replace(/\./g,'').replace(',','.'))||0}
+function itemData(){return [...document.querySelectorAll('.item')].map(r=>({desc:r.querySelector('.i-desc').value,qty:num(r.querySelector('.i-qty').value),price:num(r.querySelector('.i-price').value)}))}
+
+function tlv(id,value){const v=String(value);return id+String(v.length).padStart(2,'0')+v}
+function crc16(payload){let crc=0xFFFF;for(let i=0;i<payload.length;i++){crc^=payload.charCodeAt(i)<<8;for(let j=0;j<8;j++)crc=(crc&0x8000)?((crc<<1)^0x1021):(crc<<1);crc&=0xFFFF}return crc.toString(16).toUpperCase().padStart(4,'0')}
+function pixPayload(amount){
+ const key=$('pixKey').value.trim();
+ const name=$('pixName').value.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9 ]/g,' ').trim().slice(0,25);
+ const city=$('pixCity').value.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9 ]/g,' ').trim().slice(0,15);
+ const gui=tlv('00','BR.GOV.BCB.PIX')+tlv('01',key);
+ const merchant=tlv('26',gui);
+ let payload=tlv('00','01')+tlv('01','11')+merchant+tlv('52','0000')+tlv('53','986');
+ if(amount>0)payload+=tlv('54',amount.toFixed(2));
+ payload+=tlv('58','BR')+tlv('59',name||'RECEBEDOR')+tlv('60',city||'PERUIBE')+tlv('62',tlv('05','***'))+'6304';
+ return payload+crc16(payload);
+}
+function renderPix(total){
+ const payload=pixPayload(total);
+ $('pixCopy').textContent=payload;
+ $('vPixAmount').textContent=brl(total);
+ $('vPixName').textContent=$('pixName').value||'—';$('vPixKey').textContent=$('pixKey').value||'—';
+ const url=$('payLink').value.trim();
+ $('payLinkWrap').style.display=url?'block':'none';
+ if(url){$('vPayLink').href=url;$('vPayLink').textContent=url}
+ $('pixQr').innerHTML='';
+ if(typeof QRCode!=='undefined'){new QRCode($('pixQr'),{text:payload,width:132,height:132,correctLevel:QRCode.CorrectLevel.M})}
+ else{$('pixQr').textContent='QR indisponível sem internet'}
+}
+function update(){
+ ids.forEach(id=>{const target=$('v'+id[0].toUpperCase()+id.slice(1));if(target)target.textContent=$(id).value||'—'});
+ $('vPName').textContent=$('pName').value;$('vPAddress').textContent=$('pAddress').value;$('vPCity').textContent=$('pCity').value;$('vPCountry').textContent=$('pCountry').value;$('vPPhone').textContent=$('pPhone').value;$('vPEmail').textContent=$('pEmail').value;$('vPDoc').textContent=$('pDoc').value;
+ $('vCName').textContent=$('cName').value||'—';$('vCAddress').textContent=$('cAddress').value;$('vCCity').textContent=$('cCity').value;$('vCCountry').textContent=$('cCountry').value;$('vCPhone').textContent=$('cPhone').value;$('vCEmail').textContent=$('cEmail').value;$('vCDoc').textContent=$('cDoc').value;
+ $('vNumber').textContent=$('number').value;$('vIssue').textContent=dateBR($('issueDate').value);$('vPaid').textContent=dateBR($('paidDate').value);$('vPayment').textContent=$('payment').value;$('vNotes').textContent=$('notes').value;
+ let total=0;$('vItems').innerHTML='';
+ itemData().forEach((it,i)=>{const val=it.qty*it.price;total+=val;document.querySelectorAll('.item')[i].querySelector('.amount').textContent=brl(val);const tr=document.createElement('tr');const td1=document.createElement('td');td1.textContent=it.desc||'—';const td2=document.createElement('td');td2.textContent=it.qty;const td3=document.createElement('td');td3.textContent=brl(it.price);const td4=document.createElement('td');td4.textContent=brl(val);[td1,td2,td3,td4].forEach(td=>tr.appendChild(td));$('vItems').appendChild(tr)});
+ $('subtotalForm').textContent=brl(total);$('totalForm').textContent=brl(total);$('vSubtotal').textContent=brl(total);$('vTotal').textContent=brl(total);$('vSignature').textContent=$('pName').value;renderPix(total);
+}
+
+
+// Histórico e comprovantes armazenados localmente no navegador (IndexedDB).
+const DB_NAME='RovaniReceiptsDB', DB_VERSION=1, STORE='payments';
+let selectedProof=null, currentPaymentRecord=null;
+function openPaymentDB(){
+ return new Promise((resolve,reject)=>{
+  if(!('indexedDB' in window)){reject(new Error('Este navegador não oferece armazenamento local compatível.'));return}
+  const req=indexedDB.open(DB_NAME,DB_VERSION);
+  req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE,{keyPath:'id',autoIncrement:true})};
+  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+ });
+}
+async function paymentStore(mode,action,value){
+ const db=await openPaymentDB();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction(STORE,mode),store=tx.objectStore(STORE);
+  let req;
+  if(action==='add')req=store.add(value);
+  else if(action==='getAll')req=store.getAll();
+  else if(action==='get')req=store.get(value);
+  else if(action==='delete')req=store.delete(value);
+  if(req){req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)}
+  tx.oncomplete=()=>db.close();tx.onerror=()=>reject(tx.error);
+ });
+}
+function currentReceiptTotal(){return itemData().reduce((sum,it)=>sum+it.qty*it.price,0)}
+function applyPaymentToReceipt(record){
+ currentPaymentRecord=record||null;
+ const box=$('vPaymentStatus');
+ if(!record || record.status!=='confirmed'){
+  box.className='receipt-status pending';
+  box.innerHTML='<strong>PAGAMENTO PENDENTE</strong><span>Este recibo não possui confirmação manual de recebimento.</span>';
+ }else{
+  box.className='receipt-status confirmed';
+  box.innerHTML=`<strong>PAGAMENTO CONFIRMADO MANUALMENTE</strong><span>Recebido em ${dateBR(record.receivedDate)} · Valor recebido: ${brl(record.receivedAmount)}${record.proofName?' · Comprovante arquivado neste navegador: '+escapeText(record.proofName):''}</span>`;
+ }
+}
+function escapeText(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function refreshPaymentHistory(){
+ const target=$('paymentHistory');
+ try{
+  const all=await paymentStore('readonly','getAll');
+  const rows=all.filter(r=>r.receiptNumber===$('number').value).sort((a,b)=>b.createdAt-a.createdAt);
+  if(!rows.length){target.innerHTML='<span class="hint">Nenhum registro para este número de recibo.</span>';applyPaymentToReceipt(null);return}
+  // O registro mais recente governa o status apresentado no recibo.
+  const latest=rows[0];
+  $('paymentStatus').value=latest.status;
+  $('receivedDate').value=latest.receivedDate||'';
+  $('receivedAmount').value=String(latest.receivedAmount??'').replace('.',',');
+  selectedProof=latest.proofBlob?{blob:latest.proofBlob,name:latest.proofName}:null;
+  $('proofName').textContent=latest.proofName||'Nenhum comprovante selecionado';
+  if(latest.status==='confirmed')$('paidDate').value=latest.receivedDate||'';
+  applyPaymentToReceipt(latest);
+  update();
+  target.innerHTML='';
+  rows.forEach(r=>{
+   const el=document.createElement('div');el.className='history-entry';
+   const status=r.status==='confirmed'?'<span class="status-pill confirmed">Confirmado</span>':'<span class="status-pill">Pendente</span>';
+   el.innerHTML=`<div>${status} <b>${brl(r.receivedAmount)}</b> · ${dateBR(r.receivedDate||'')}</div><div>Recibo ${escapeText(r.receiptNumber)} · Registrado em ${new Date(r.createdAt).toLocaleString('pt-BR')}</div><div>${r.proofName?'Comprovante: '+escapeText(r.proofName):'Sem comprovante anexado'}</div><div class="entry-actions"><button class="secondary" type="button" data-load="${r.id}">Aplicar ao recibo</button>${r.proofBlob?'<button class="secondary" type="button" data-proof="'+r.id+'">Abrir comprovante</button>':''}<button class="danger" type="button" data-delete="${r.id}">Excluir</button></div>`;
+   target.appendChild(el);
+  });
+  target.querySelectorAll('[data-load]').forEach(b=>b.addEventListener('click',async()=>{
+   const r=await paymentStore('readonly','get',Number(b.dataset.load));
+   $('paymentStatus').value=r.status;$('receivedDate').value=r.receivedDate||'';$('receivedAmount').value=String(r.receivedAmount??'').replace('.',',');
+   selectedProof=r.proofBlob?{blob:r.proofBlob,name:r.proofName}:null;$('proofName').textContent=r.proofName||'Nenhum comprovante selecionado';
+   if(r.status==='confirmed')$('paidDate').value=r.receivedDate||'';
+   applyPaymentToReceipt(r);update();
+  }));
+  target.querySelectorAll('[data-proof]').forEach(b=>b.addEventListener('click',async()=>{
+   const r=await paymentStore('readonly','get',Number(b.dataset.proof));if(!r?.proofBlob)return;
+   const url=URL.createObjectURL(r.proofBlob);const w=window.open(url,'_blank');if(!w){const a=document.createElement('a');a.href=url;a.download=r.proofName||'comprovante';a.click()}setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }));
+  target.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{
+   if(!confirm('Excluir este registro do histórico local?'))return;
+   await paymentStore('readwrite','delete',Number(b.dataset.delete));await refreshPaymentHistory();
+  }));
+ }catch(e){target.textContent='Não foi possível carregar o histórico local: '+e.message}
+}
+$('proofFile').addEventListener('change',()=>{
+ const f=$('proofFile').files[0]||null;selectedProof=f?{blob:f,name:f.name}:null;
+ $('proofName').textContent=f?`${f.name} (${Math.round(f.size/1024)} KB)`:'Nenhum comprovante selecionado.';
+});
+$('savePaymentBtn').addEventListener('click',async()=>{
+ const status=$('paymentStatus').value, date=$('receivedDate').value, amount=num($('receivedAmount').value);
+ if(status==='confirmed'&&(!date||amount<=0)){alert('Para confirmar, informe a data e um valor recebido maior que zero.');return}
+ if(amount<0){alert('O valor recebido não pode ser negativo.');return}
+ const record={receiptNumber:$('number').value,status,receivedDate:date,receivedAmount:amount,proofName:selectedProof?.name||'',proofBlob:selectedProof?.blob||null,createdAt:Date.now(),receiptTotal:currentReceiptTotal(),clientName:$('cName').value};
+ try{
+  const id=await paymentStore('readwrite','add',record);record.id=id;
+  if(record.status==='confirmed')$('paidDate').value=record.receivedDate;
+  applyPaymentToReceipt(record);update();await refreshPaymentHistory();
+  alert('Registro de pagamento salvo neste navegador.');
+ }catch(e){alert('Não foi possível salvar o registro: '+e.message)}
+});
+$('resetPaymentBtn').addEventListener('click',()=>{
+ $('paymentStatus').value='pending';$('receivedDate').value='';$('receivedAmount').value='';$('proofFile').value='';selectedProof=null;$('proofName').textContent='Nenhum comprovante selecionado.';applyPaymentToReceipt(null);
+});
+$('number').addEventListener('change',()=>{applyPaymentToReceipt(null);refreshPaymentHistory()});
+// Alterar os campos não confirma o pagamento no recibo; somente salvar o registro aplica o status.
+$('paymentStatus').addEventListener('change',()=>{});
+
+function loadPaymentHistory(){refreshPaymentHistory()}
+
+async function consultarCNPJ(){
+ const raw=$('cDoc').value.trim().toUpperCase();
+ const cnpj=raw.replace(/[^0-9A-Z]/g,'');
+ const status=$('cnpjStatus');
+ if(cnpj.length!==14){status.textContent='Informe um CNPJ válido com 14 caracteres.';status.style.color='#b42318';return}
+ const btn=$('lookupCnpj');btn.disabled=true;btn.textContent='Consultando...';status.textContent='Consultando a base cadastral. Aguarde...';status.style.color='#64748b';
+ try{
+   const response=await fetch(`https://brasilapi.com.br/api/cnpj/v1/${encodeURIComponent(cnpj)}`,{headers:{'Accept':'application/json'}});
+   if(!response.ok){
+     if(response.status===404)throw new Error('CNPJ não encontrado na base consultada.');
+     if(response.status===400)throw new Error('CNPJ inválido ou em formato não aceito pela consulta.');
+     if(response.status===429||response.status===403)throw new Error('A consulta está temporariamente limitada. Tente novamente mais tarde.');
+     throw new Error(`Não foi possível consultar agora (erro ${response.status}).`);
+   }
+   const d=await response.json();
+   const nome=d.razao_social||d.nome_fantasia||'';
+   const logradouro=[d.descricao_tipo_de_logradouro,d.logradouro].filter(Boolean).join(' ');
+   const endereco=[logradouro,d.numero,d.complemento,d.bairro].filter(Boolean).join(', ');
+   const cidade=[d.municipio,d.uf].filter(Boolean).join(' - ');
+   const cep=d.cep?String(d.cep).replace(/^(\d{5})(\d{3})$/,'$1-$2'):'';
+   const telefone=d.ddd_telefone_1||d.ddd_telefone_2||'';
+   if(nome)$('cName').value=nome;
+   if(endereco)$('cAddress').value=endereco;
+   $('cCity').value=[cidade,cep?'CEP '+cep:''].filter(Boolean).join(' | ');
+   if(telefone)$('cPhone').value=telefone;
+   if(d.email)$('cEmail').value=d.email;
+   $('cCountry').value='Brasil';
+   update();
+   const situacao=d.descricao_situacao_cadastral||'não informada';
+   status.textContent=`Dados preenchidos. Situação cadastral: ${situacao}. Confira e ajuste antes de emitir.`;
+   status.style.color='#18794e';
+ }catch(err){status.textContent=err.message||'Falha na consulta. Confira o CNPJ e tente novamente.';status.style.color='#b42318'}
+ finally{btn.disabled=false;btn.textContent='Consultar CNPJ'}
+}
+$('lookupCnpj').addEventListener('click',consultarCNPJ);
+$('cDoc').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();consultarCNPJ()}});
+
+ids.forEach(id=>$(id).addEventListener('input',update));
+$('addBtn').addEventListener('click',()=>addItem());
+$('clearBtn').addEventListener('click',()=>{if(!confirm('Limpar os dados do cliente, recibo e itens? Os dados do prestador serão mantidos.'))return;['cName','cAddress','cCity','cPhone','cDoc','cEmail','notes'].forEach(id=>$(id).value='');$('number').value='RCP-0001';$('paidDate').value='';$('cnpjStatus').textContent='Informe o CNPJ e consulte os dados cadastrais.';$('cnpjStatus').style.color='';$('items').innerHTML='';addItem();update()});
+const today=new Date();const localDate=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);$('issueDate').value=localDate;$('paidDate').value='';$('receivedDate').value='';
+addItem('Licença de uso de aplicativo de controle de encomendas',1,'150,00');update();applyPaymentToReceipt(null);loadPaymentHistory();
+</script>
+</body></html>
