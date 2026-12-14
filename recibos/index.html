@@ -77,7 +77,7 @@ button{display:none}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
 <body>
-<header><div class="wrap"><div><h1>Gerador de Recibos</h1><p>Preencha os dados, adicione serviços e gere o recibo em PDF.</p></div><div class="top-actions no-print"><button class="secondary" id="clearBtn">Limpar formulário</button><button class="primary" onclick="window.print()">Imprimir / Salvar PDF</button></div></div></header>
+<header><div class="wrap"><div><h1>Gerador de Recibos</h1><p>Preencha os dados, adicione serviços e gere o recibo em PDF.</p></div><div class="top-actions no-print"><button class="secondary" id="clearBtn">Limpar formulário</button><button class="primary" onclick="printReceipt()">Imprimir / Salvar PDF</button></div></div></header>
 <main>
 <section class="panel no-print">
  <div class="section"><h2>1. Dados do prestador</h2><div class="grid">
@@ -95,11 +95,11 @@ button{display:none}
   <div class="field"><label>Cidade / UF</label><input id="cCity" placeholder="Cidade - UF"></div>
   <div class="field"><label>País</label><input id="cCountry" value="Brasil"></div>
   <div class="field"><label>Telefone</label><input id="cPhone" placeholder="(00) 00000-0000"></div>
-  <div class="field full"><label>CNPJ do cliente</label><div style="display:flex;gap:8px"><input id="cDoc" placeholder="00.000.000/0000-00" style="flex:1"><button class="secondary" id="lookupCnpj" type="button" style="white-space:nowrap">Consultar CNPJ</button></div><span id="cnpjStatus" class="hint" aria-live="polite">Informe o CNPJ e consulte os dados cadastrais.</span></div>
+  <div class="field full"><label>CPF / CNPJ do cliente</label><div style="display:flex;gap:8px"><input id="cDoc" placeholder="00.000.000/0000-00" style="flex:1"><button class="secondary" id="lookupCnpj" type="button" style="white-space:nowrap">Consultar CNPJ</button></div><span id="cnpjStatus" class="hint" aria-live="polite">Informe o CNPJ e consulte os dados cadastrais.</span></div>
   <div class="field"><label>E-mail do cliente</label><input id="cEmail" placeholder="E-mail da empresa"></div>
  </div></div>
  <div class="section"><h2>3. Dados do recibo</h2><div class="grid">
-  <div class="field"><label>Número do recibo</label><input id="number" value="RCP-0001"></div>
+  <div class="field"><label>Número do recibo (automático por CPF/CNPJ)</label><input id="number" value="RECIBO 1" readonly><span class="hint">A sequência é individual para cada cliente.</span></div>
   <div class="field"><label>Data de emissão</label><input id="issueDate" type="date"></div>
   <div class="field"><label>Data do pagamento</label><input id="paidDate" type="date"></div>
   <div class="field"><label>Forma de pagamento</label><select id="payment"><option>PIX</option><option>Dinheiro</option><option>Cartão de crédito</option><option>Cartão de débito</option><option>Transferência bancária</option><option>Boleto</option><option>Outro</option></select></div>
@@ -125,7 +125,7 @@ button{display:none}
   <div class="payment-tools"><h3>Histórico de pagamentos neste navegador</h3><div id="paymentHistory" class="history-list"><span class="hint">Carregando histórico...</span></div></div>
  </div>
  <div class="section"><h2>7. Observações e condições</h2><div class="field"><label>Observações (opcional)</label><textarea id="notes" placeholder="Informações adicionais sobre o pagamento ou serviço"></textarea></div><p class="hint">O recibo será atualizado automaticamente na pré-visualização ao lado.</p></div>
- <div class="actions"><button class="primary" onclick="window.print()">Gerar PDF / Imprimir</button></div>
+ <div class="actions"><button class="primary" onclick="printReceipt()">Gerar PDF / Imprimir</button></div>
 </section>
 <section class="preview" id="receipt">
  <div class="receipt-head"><div class="provider"><b id="vPName"></b><br><span id="vPAddress"></span><br><span id="vPCity"></span><br><span id="vPCountry"></span><br><span id="vPPhone"></span><br><span id="vPEmail"></span><br><span id="vPDoc"></span></div><h2>RECIBO</h2></div>
@@ -193,13 +193,13 @@ function update(){
 
 
 // Histórico e comprovantes armazenados localmente no navegador (IndexedDB).
-const DB_NAME='RovaniReceiptsDB', DB_VERSION=1, STORE='payments';
+const DB_NAME='RovaniReceiptsDB', DB_VERSION=2, STORE='payments', RECEIPTS='receipts';
 let selectedProof=null, currentPaymentRecord=null;
 function openPaymentDB(){
  return new Promise((resolve,reject)=>{
   if(!('indexedDB' in window)){reject(new Error('Este navegador não oferece armazenamento local compatível.'));return}
   const req=indexedDB.open(DB_NAME,DB_VERSION);
-  req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE,{keyPath:'id',autoIncrement:true})};
+  req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE,{keyPath:'id',autoIncrement:true});if(!db.objectStoreNames.contains(RECEIPTS))db.createObjectStore(RECEIPTS,{keyPath:'id',autoIncrement:true})};
   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
  });
 }
@@ -217,6 +217,35 @@ async function paymentStore(mode,action,value){
  });
 }
 function currentReceiptTotal(){return itemData().reduce((sum,it)=>sum+it.qty*it.price,0)}
+function receiptStore(mode,action,value){
+ return openPaymentDB().then(db=>new Promise((resolve,reject)=>{
+  const tx=db.transaction(RECEIPTS,mode),store=tx.objectStore(RECEIPTS);
+  const req=action==='add'?store.add(value):store.getAll();
+  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+  tx.oncomplete=()=>db.close();tx.onerror=()=>reject(tx.error);
+ }));
+}
+function normalizedClientDocument(){return $('cDoc').value.replace(/\\D/g,'')}
+let receiptNumberLookup=0;
+async function updateAutoReceiptNumber(){
+ const token=++receiptNumberLookup,doc=normalizedClientDocument();
+ if(doc.length!==11&&doc.length!==14){$('number').value='RECIBO 1';$('number').dispatchEvent(new Event('change'));return}
+ try{
+  const records=await receiptStore('readonly','getAll');
+  if(token!==receiptNumberLookup)return;
+  const count=records.filter(r=>r.document===doc).length;
+  $('number').value='RECIBO '+(count+1);
+  $('number').dispatchEvent(new Event('change'));
+ }catch(e){console.error('Não foi possível calcular a numeração:',e)}
+}
+async function printReceipt(){
+ await updateAutoReceiptNumber();
+ const doc=normalizedClientDocument();
+ if(doc.length===11||doc.length===14){
+  await receiptStore('readwrite','add',{document:doc,number:$('number').value,clientName:$('cName').value,issuedAt:Date.now()});
+ }
+ window.print();
+}
 function applyPaymentToReceipt(record){
  currentPaymentRecord=record||null;
  const box=$('vPaymentStatus');
@@ -288,7 +317,7 @@ $('savePaymentBtn').addEventListener('click',async()=>{
 $('resetPaymentBtn').addEventListener('click',()=>{
  $('paymentStatus').value='pending';$('receivedDate').value='';$('receivedAmount').value='';$('proofFile').value='';selectedProof=null;$('proofName').textContent='Nenhum comprovante selecionado.';applyPaymentToReceipt(null);
 });
-$('number').addEventListener('change',()=>{applyPaymentToReceipt(null);refreshPaymentHistory()});
+$('number').addEventListener('change',()=>{applyPaymentToReceipt(null);refreshPaymentHistory()});\n$('cDoc').addEventListener('input',()=>updateAutoReceiptNumber());
 // Alterar os campos não confirma o pagamento no recibo; somente salvar o registro aplica o status.
 $('paymentStatus').addEventListener('change',()=>{});
 
@@ -333,8 +362,8 @@ $('cDoc').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();
 
 ids.forEach(id=>$(id).addEventListener('input',update));
 $('addBtn').addEventListener('click',()=>addItem());
-$('clearBtn').addEventListener('click',()=>{if(!confirm('Limpar os dados do cliente, recibo e itens? Os dados do prestador serão mantidos.'))return;['cName','cAddress','cCity','cPhone','cDoc','cEmail','notes'].forEach(id=>$(id).value='');$('number').value='RCP-0001';$('paidDate').value='';$('cnpjStatus').textContent='Informe o CNPJ e consulte os dados cadastrais.';$('cnpjStatus').style.color='';$('items').innerHTML='';addItem();update()});
+$('clearBtn').addEventListener('click',()=>{if(!confirm('Limpar os dados do cliente, recibo e itens? Os dados do prestador serão mantidos.'))return;['cName','cAddress','cCity','cPhone','cDoc','cEmail','notes'].forEach(id=>$(id).value='');$('number').value='RECIBO 1';$('paidDate').value='';$('cnpjStatus').textContent='Informe o CNPJ e consulte os dados cadastrais.';$('cnpjStatus').style.color='';$('items').innerHTML='';addItem();update()});
 const today=new Date();const localDate=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);$('issueDate').value=localDate;$('paidDate').value='';$('receivedDate').value='';
-addItem('Licença de uso de aplicativo de controle de encomendas',1,'150,00');update();applyPaymentToReceipt(null);loadPaymentHistory();
+addItem('Licença de uso de aplicativo de controle de encomendas',1,'150,00');update();applyPaymentToReceipt(null);loadPaymentHistory();updateAutoReceiptNumber();
 </script>
 </body></html>
